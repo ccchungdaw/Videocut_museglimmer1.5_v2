@@ -7,13 +7,15 @@
 ## 核心特色
 
 - **保護原始素材**：原始影片唯讀，所有產物僅寫入 `<video_dir>/edit/`（或 `--edit-dir`）。
+- **支援本機檔案與 YouTube URL**：可直接傳入本機影片路徑或 YouTube 網址（透過 `yt-dlp` 下載至 `edit/downloads/`）。
 - **可切換語音轉寫後端**：
-  - `faster-whisper`（本地離線，需另行安裝）
+  - `whisper`（`faster-whisper` 本地離線，需另行安裝）
+  - `google`（Google Gemini API REST 轉寫，預設 `gemini-2.5-flash`，必須明確加上 `--allow-upload` 且設定 `GEMINI_API_KEY` 或 `GOOGLE_API_KEY`）
   - `elevenlabs`（Scribe v2 雲端 API，必須明確加上 `--allow-upload` 且設定 `ELEVENLABS_API_KEY`）
   - `--transcript <file.json|file.srt>`（匯入既有逐字稿）
 - **AI 剪輯決策（EDL）**：呼叫 Ollama 相容端點（預設 `http://127.0.0.1:21434/v1`、`muse-glimmer-1.5:codex-1m`）決定保留、刪除、順序與 `zoom` 強調段落；**絕不改寫原始台詞**。離線時自動降級為規則式過濾。
 - **單行短影音字幕**：預設每行最多 **8 字**，輸出 `master.srt` 與帶彈出動畫／強調色的 `captions.ass`（支援 Windows 內建 `Microsoft JhengHei` / `Noto Sans TC`）。
-- **FFmpeg 粗剪與混音**：逐段裁切、直式 `1080×1920`（或橫式 `1920×1080`）裁切填滿、音訊淡入淡出、響度標準化（`loudnorm`）、重點段落微幅推近（`zoom`）。
+- **雙比例輸出（直式 + 橫式）**：支援 `--aspect portrait`（預覽 `720×1280` → 正式 `1080×1920`）、`--aspect landscape`（預覽 `1280×720` → 正式 `1920×1080`），以及 `--aspect both` 一次產出直式與橫式兩個版本。
 - **預覽核准閘門與 QA**：必須先產出 720p `preview.mp4` 並執行 `approve`，才允許輸出 1080p `final.mp4`。每次渲染都會產生 `edit/qa/<stage>_report.json` / `.md` 與代表影格 PNG，並執行完整解碼檢查。
 
 ## 目錄結構
@@ -54,16 +56,28 @@ python -m pip install faster-whisper
 
 ### 2. 一鍵產生 720p 預覽與 QA 報告
 
-使用本地 Whisper：
+使用本地 Whisper（直式）：
 
 ```powershell
 python cli.py run-preview "D:\videos\sample.mp4" --aspect portrait
 ```
 
+使用 Google Gemini API 轉寫（需明確同意上傳並設定 `GEMINI_API_KEY`）：
+
+```powershell
+python cli.py run-preview "D:\videos\sample.mp4" --provider google --allow-upload --aspect both
+```
+
+直接輸入 YouTube URL（需先 `pip install yt-dlp`）：
+
+```powershell
+python cli.py run-preview "https://www.youtube.com/watch?v=VIDEO_ID" --provider google --allow-upload --aspect both
+```
+
 或匯入既有逐字稿（JSON/SRT）：
 
 ```powershell
-python cli.py run-preview "D:\videos\sample.mp4" --transcript "D:\videos\sample.srt" --aspect portrait
+python cli.py run-preview "D:\videos\sample.mp4" --transcript "D:\videos\sample.srt" --aspect both
 ```
 
 ### 3. 檢查 `edit/preview.mp4` 後核准並輸出正式檔
@@ -105,6 +119,7 @@ python -m unittest tests/test_smoke.py -v
 
 - `OLLAMA_BASE_URL`：預設 `http://127.0.0.1:21434/v1`
 - `OLLAMA_MODEL`：預設 `muse-glimmer-1.5:codex-1m`
+- `GEMINI_API_KEY`（或 `GOOGLE_API_KEY`）：選用，僅在使用 `--provider google --allow-upload` 時讀取
 - `ELEVENLABS_API_KEY`：選用，僅在使用 `--provider elevenlabs --allow-upload` 時讀取
 
 請勿將 `.env` 或 API Key 提交到 Git。

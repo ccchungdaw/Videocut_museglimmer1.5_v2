@@ -13,6 +13,8 @@ from videocut.config import build_paths
 from videocut.edit_decision import _extract_json_object, _rule_based_edl
 from videocut.pipeline import approve_preview, render_stage, run_preview_pipeline
 from videocut.probe import sha256_prefix
+from videocut.transcribe import _parse_gemini_json, transcribe_with_google
+from videocut.youtube import is_youtube_url
 
 
 def _generate_synthetic_video(out_path: Path, duration_sec: int = 6) -> Path:
@@ -120,6 +122,59 @@ class VideocutSmokeTests(unittest.TestCase):
 
             # Source video must remain untouched
             self.assertEqual(sha256_prefix(src), before_hash)
+
+    def test_youtube_url_detection(self) -> None:
+        self.assertTrue(is_youtube_url("https://www.youtube.com/watch?v=qnLqVbmYtTY"))
+        self.assertTrue(is_youtube_url("https://youtu.be/qnLqVbmYtTY"))
+        self.assertFalse(is_youtube_url(r"D:\videos\sample.mp4"))
+        self.assertFalse(is_youtube_url("https://example.com/watch?v=123"))
+
+    def test_google_transcribe_consent_and_json_parser(self) -> None:
+        with self.assertRaises(PermissionError):
+            transcribe_with_google(Path("dummy.mp4"), allow_upload=False)
+        parsed = _parse_gemini_json(
+            '```json\n{"segments":[{"id":1,"start":0.0,"end":2.0,"text":"你好世界"}]}\n```'
+        )
+        self.assertEqual(parsed["segments"][0]["text"], "你好世界")
+
+    def test_both_aspects_portrait_and_landscape(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = _generate_synthetic_video(root / "sample.mp4", duration_sec=4)
+            tr_path = root / "sample.json"
+            tr_path.write_text(
+                json.dumps(
+                    {
+                        "provider": "test-fixture",
+                        "language": "zh",
+                        "segments": [
+                            {"id": 1, "start": 0.0, "end": 3.5, "text": "測試直式與橫式雙比例輸出。"},
+                        ],
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+            edit_dir = root / "edit"
+            summary = run_preview_pipeline(
+                source_video=src,
+                edit_dir=edit_dir,
+                aspect="both",
+                transcript_file=tr_path,
+                use_ollama=False,
+            )
+            self.assertTrue(summary["qa"]["passed"])
+            self.assertEqual(summary["qa"]["reports"]["portrait"]["actual_resolution"], [720, 1280])
+            self.assertEqual(summary["qa"]["reports"]["landscape"]["actual_resolution"], [1280, 720])
+
+            paths = build_paths(src, edit_dir)
+            approve_preview(paths, note="Both aspects approved")
+            final = render_stage(paths, stage="final", aspect="both")
+            self.assertTrue(final["passed"])
+            self.assertEqual(final["reports"]["portrait"]["actual_resolution"], [1080, 1920])
+            self.assertEqual(final["reports"]["landscape"]["actual_resolution"], [1920, 1080])
+            self.assertTrue((edit_dir / "final_portrait.mp4").exists())
+            self.assertTrue((edit_dir / "final_landscape.mp4").exists())
 
 
 if __name__ == "__main__":

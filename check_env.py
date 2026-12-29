@@ -76,6 +76,7 @@ def run_check() -> dict:
         "commands": [
             _check_cmd("ffmpeg"),
             _check_cmd("ffprobe"),
+            _check_cmd("yt-dlp"),
             _check_cmd("node"),
         ],
         "packages": [
@@ -83,9 +84,11 @@ def run_check() -> dict:
             _check_pkg("PIL"),
             _check_pkg("faster_whisper"),
             _check_pkg("whisper"),
+            _check_pkg("yt_dlp"),
         ],
         "cjk_fonts": _check_cjk_fonts(),
         "ollama": _check_ollama(),
+        "google_api_key_configured": bool(os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")),
         "elevenlabs_key_configured": bool(os.environ.get("ELEVENLABS_API_KEY")),
         "workspace_writable": os.access(Path.cwd(), os.W_OK),
     }

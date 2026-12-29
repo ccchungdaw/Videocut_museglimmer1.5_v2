@@ -18,6 +18,14 @@ ASPECT_PRESETS = {
 }
 
 
+def expand_aspects(aspect: str) -> list[str]:
+    if aspect == "both":
+        return ["portrait", "landscape"]
+    if aspect in ASPECT_PRESETS:
+        return [aspect]
+    raise ValueError(f"Unsupported aspect preset: {aspect} (use portrait, landscape, or both)")
+
+
 @dataclass(frozen=True)
 class EditPaths:
     """All generated artifacts live inside `edit_dir`, leaving the source video untouched."""
@@ -73,8 +81,22 @@ class EditPaths:
     def final_mp4(self) -> Path:
         return self.edit_dir / "final.mp4"
 
+    @property
+    def downloads_dir(self) -> Path:
+        return self.edit_dir / "downloads"
+
+    def stage_video_path(self, stage: str, aspect: str, multi: bool = False) -> Path:
+        if not multi:
+            return self.preview_mp4 if stage == "preview" else self.final_mp4
+        return self.edit_dir / f"{stage}_{aspect}.mp4"
+
+    def stage_ass_path(self, aspect: str, multi: bool = False) -> Path:
+        if not multi:
+            return self.captions_ass
+        return self.edit_dir / f"captions_{aspect}.ass"
+
     def ensure_dirs(self) -> None:
-        for folder in (self.edit_dir, self.transcripts_dir, self.clips_dir, self.qa_dir):
+        for folder in (self.edit_dir, self.transcripts_dir, self.clips_dir, self.qa_dir, self.downloads_dir):
             folder.mkdir(parents=True, exist_ok=True)
 
 

@@ -7,7 +7,14 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from .captions import build_timeline_captions, write_ass, write_srt
-from .config import ASPECT_PRESETS, DEFAULT_FONT_NAME, DEFAULT_MAX_CHARS_PER_LINE, EditPaths, build_paths
+from .config import (
+    ASPECT_PRESETS,
+    DEFAULT_FONT_NAME,
+    DEFAULT_MAX_CHARS_PER_LINE,
+    EditPaths,
+    build_paths,
+    expand_aspects,
+)
 from .edit_decision import build_edl, save_edl_and_markdown
 from .probe import probe_media, sha256_prefix
 from .qa import run_qa
@@ -17,7 +24,19 @@ from .transcribe import (
     save_transcript,
     transcribe_with_elevenlabs,
     transcribe_with_faster_whisper,
+    transcribe_with_google,
 )
+from .youtube import download_youtube_video, is_youtube_url
+
+
+def resolve_input_paths(video_or_url: str | Path, edit_dir: str | Path | None = None) -> EditPaths:
+    """Accept either a local file path or a YouTube URL (downloaded into edit/downloads/)."""
+    raw = str(video_or_url).strip()
+    if is_youtube_url(raw):
+        target_edit = Path(edit_dir).resolve() if edit_dir else (Path.cwd() / "edit").resolve()
+        downloaded = download_youtube_video(raw, target_edit / "downloads")
+        return EditPaths(source_video=downloaded, edit_dir=target_edit)
+    return build_paths(raw, edit_dir)
 
 
 def init_project(paths: EditPaths, aspect: str = "portrait") -> dict:
@@ -50,6 +69,7 @@ def run_transcribe_step(
     provider: str = "whisper",
     transcript_file: Path | None = None,
     whisper_model: str = "small",
+    google_model: str = "gemini-2.5-flash",
     language: str = "zh",
     allow_upload: bool = False,
 ) -> dict:
@@ -59,6 +79,14 @@ def run_transcribe_step(
     elif provider == "whisper":
         transcript = transcribe_with_faster_whisper(
             paths.source_video, model_size=whisper_model, language=language
+        )
+    elif provider == "google":
+        google_lang = "zh-TW" if language == "zh" else language
+        transcript = transcribe_with_google(
+            paths.source_video,
+            allow_upload=allow_upload,
+            model=google_model,
+            language=google_lang,
         )
     elif provider == "elevenlabs":
         transcript = transcribe_with_elevenlabs(
@@ -83,6 +111,43 @@ def run_decide_step(
     return edl
 
 
+def _render_single_aspect(
+    paths: EditPaths,
+    stage: str,
+    aspect: str,
+    multi: bool,
+    max_chars: int,
+    font_name: str,
+) -> dict:
+    info = probe_media(paths.source_video)
+    edl = json.loads(paths.edl_json.read_text(encoding="utf-8"))
+    resolution = ASPECT_PRESETS[aspect][stage]
+
+    captions = build_timeline_captions(edl, max_chars=max_chars)
+    write_srt(captions, paths.master_srt)
+    ass_path = paths.stage_ass_path(aspect, multi=multi)
+    write_ass(captions, ass_path, play_res=resolution, font_name=font_name)
+
+    out_video = paths.stage_video_path(stage, aspect, multi=multi)
+    render_from_edl(
+        source_video=paths.source_video,
+        edl=edl,
+        clips_dir=paths.clips_dir / aspect if multi else paths.clips_dir,
+        out_video=out_video,
+        resolution=resolution,
+        ass_path=ass_path,
+        has_audio=info["has_audio"],
+    )
+    qa_label = f"{stage}_{aspect}" if multi else stage
+    return run_qa(
+        video_path=out_video,
+        qa_dir=paths.qa_dir,
+        expected_resolution=resolution,
+        expect_audio=info["has_audio"],
+        label=qa_label,
+    )
+
+
 def render_stage(
     paths: EditPaths,
     stage: str = "preview",
@@ -91,50 +156,38 @@ def render_stage(
     font_name: str = DEFAULT_FONT_NAME,
     require_approval: bool = True,
 ) -> dict:
-    if aspect not in ASPECT_PRESETS:
-        raise ValueError(f"Unsupported aspect preset: {aspect}")
+    aspects = expand_aspects(aspect)
     if stage not in ("preview", "final"):
         raise ValueError(f"Unsupported render stage: {stage}")
 
     if stage == "final" and require_approval and not paths.approval_file.exists():
         raise PermissionError(
-            "Final render requires preview approval first. Run `python cli.py approve ...` after checking preview.mp4."
+            "Final render requires preview approval first. Run `python cli.py approve ...` after checking preview video(s)."
         )
 
-    info = probe_media(paths.source_video)
-    edl = json.loads(paths.edl_json.read_text(encoding="utf-8"))
-    resolution = ASPECT_PRESETS[aspect][stage]
+    multi = len(aspects) > 1
+    if not multi:
+        return _render_single_aspect(paths, stage, aspects[0], False, max_chars, font_name)
 
-    captions = build_timeline_captions(edl, max_chars=max_chars)
-    write_srt(captions, paths.master_srt)
-    write_ass(captions, paths.captions_ass, play_res=resolution, font_name=font_name)
-
-    out_video = paths.preview_mp4 if stage == "preview" else paths.final_mp4
-    render_from_edl(
-        source_video=paths.source_video,
-        edl=edl,
-        clips_dir=paths.clips_dir,
-        out_video=out_video,
-        resolution=resolution,
-        ass_path=paths.captions_ass,
-        has_audio=info["has_audio"],
-    )
-    qa_report = run_qa(
-        video_path=out_video,
-        qa_dir=paths.qa_dir,
-        expected_resolution=resolution,
-        expect_audio=info["has_audio"],
-        label=stage,
-    )
-    return qa_report
+    reports = {}
+    for asp in aspects:
+        reports[asp] = _render_single_aspect(paths, stage, asp, True, max_chars, font_name)
+    return {
+        "stage": stage,
+        "aspect": "both",
+        "passed": all(r["passed"] for r in reports.values()),
+        "reports": reports,
+    }
 
 
 def approve_preview(paths: EditPaths, note: str = "Approved by user") -> Path:
-    if not paths.preview_mp4.exists():
-        raise FileNotFoundError(f"Preview video not found: {paths.preview_mp4}")
+    candidates = [paths.preview_mp4, paths.edit_dir / "preview_portrait.mp4", paths.edit_dir / "preview_landscape.mp4"]
+    existing = [str(p) for p in candidates if p.exists()]
+    if not existing:
+        raise FileNotFoundError(f"No preview video found in: {paths.edit_dir}")
     payload = {
         "approved_at": datetime.now(timezone.utc).isoformat(),
-        "preview_video": str(paths.preview_mp4),
+        "preview_videos": existing,
         "note": note,
     }
     paths.approval_file.write_text(json.dumps(payload, ensure_ascii=False, indent=2), encoding="utf-8")
@@ -148,6 +201,7 @@ def run_preview_pipeline(
     provider: str = "whisper",
     transcript_file: Path | None = None,
     whisper_model: str = "small",
+    google_model: str = "gemini-2.5-flash",
     language: str = "zh",
     allow_upload: bool = False,
     use_ollama: bool = True,
@@ -156,13 +210,14 @@ def run_preview_pipeline(
     max_chars: int = DEFAULT_MAX_CHARS_PER_LINE,
     font_name: str = DEFAULT_FONT_NAME,
 ) -> dict:
-    paths = build_paths(source_video, edit_dir)
+    paths = resolve_input_paths(source_video, edit_dir)
     init_info = init_project(paths, aspect=aspect)
     transcript = run_transcribe_step(
         paths,
         provider=provider,
         transcript_file=transcript_file,
         whisper_model=whisper_model,
+        google_model=google_model,
         language=language,
         allow_upload=allow_upload,
     )
@@ -180,6 +235,7 @@ def run_preview_pipeline(
         font_name=font_name,
     )
     return {
+        "source_video": str(paths.source_video),
         "edit_dir": str(paths.edit_dir),
         "source_sha256_prefix": init_info["sha256_prefix"],
         "transcript_segments": len(transcript["segments"]),

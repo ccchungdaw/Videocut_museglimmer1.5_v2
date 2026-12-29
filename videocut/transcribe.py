@@ -1,10 +1,13 @@
-"""Speech-to-text adapters: local faster-whisper, ElevenLabs Scribe v2, or imported transcript."""
+"""Speech-to-text adapters: local faster-whisper, Google Gemini API, ElevenLabs Scribe v2, or imported transcript."""
 
 from __future__ import annotations
 
 import json
 import os
 import re
+import subprocess
+import tempfile
+import time
 from pathlib import Path
 
 import requests
@@ -198,6 +201,130 @@ def transcribe_with_elevenlabs(
         "language": payload.get("language_code", language_code),
         "segments": _normalize_segments(segments),
     }
+
+
+def _extract_audio_mp3(media_path: Path, out_mp3: Path) -> Path:
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-i",
+        str(media_path),
+        "-vn",
+        "-ac",
+        "1",
+        "-ar",
+        "16000",
+        "-b:a",
+        "64k",
+        str(out_mp3),
+    ]
+    subprocess.run(cmd, check=True, capture_output=True, text=True, encoding="utf-8")
+    return out_mp3
+
+
+def _parse_gemini_json(text: str) -> dict:
+    cleaned = text.strip()
+    fence = re.search(r"```(?:json)?\s*(\{.*\})\s*```", cleaned, flags=re.DOTALL)
+    candidate = fence.group(1) if fence else cleaned
+    start = candidate.find("{")
+    end = candidate.rfind("}")
+    if start == -1 or end == -1 or end <= start:
+        raise ValueError("Google API response did not contain a valid JSON object.")
+    return json.loads(candidate[start : end + 1])
+
+
+def transcribe_with_google(
+    media_path: Path,
+    allow_upload: bool = False,
+    model: str = "gemini-2.5-flash",
+    language: str = "zh-TW",
+) -> dict:
+    """Transcribe via Google Gemini Files + generateContent REST API (requires explicit consent)."""
+    if not allow_upload:
+        raise PermissionError(
+            f"Refusing to upload {media_path.name} to Google API without explicit consent (--allow-upload)."
+        )
+    api_key = os.environ.get("GEMINI_API_KEY") or os.environ.get("GOOGLE_API_KEY")
+    if not api_key:
+        raise RuntimeError("GEMINI_API_KEY (or GOOGLE_API_KEY) is not set in the environment.")
+
+    uploaded_name: str | None = None
+    with tempfile.TemporaryDirectory() as tmp:
+        audio_path = _extract_audio_mp3(media_path, Path(tmp) / "audio.mp3")
+        audio_bytes = audio_path.read_bytes()
+
+        # 1) Upload audio to Gemini Files API (simple media upload)
+        upload_resp = requests.post(
+            "https://generativelanguage.googleapis.com/upload/v1beta/files",
+            params={"key": api_key, "uploadType": "media"},
+            headers={"Content-Type": "audio/mpeg"},
+            data=audio_bytes,
+            timeout=180,
+        )
+        upload_resp.raise_for_status()
+        file_info = upload_resp.json().get("file", {})
+        file_uri = file_info.get("uri")
+        uploaded_name = file_info.get("name")
+        if not file_uri:
+            raise RuntimeError("Google Files API upload did not return a file URI.")
+
+        try:
+            # Wait briefly if the file is still processing
+            state = file_info.get("state", "ACTIVE")
+            attempts = 0
+            while state == "PROCESSING" and uploaded_name and attempts < 15:
+                time.sleep(2)
+                poll = requests.get(
+                    f"https://generativelanguage.googleapis.com/v1beta/{uploaded_name}",
+                    params={"key": api_key},
+                    timeout=30,
+                )
+                poll.raise_for_status()
+                state = poll.json().get("state", "ACTIVE")
+                attempts += 1
+
+            prompt = (
+                f"請將這段音訊逐句轉寫為時間碼逐字稿（語言偏好：{language}）。"
+                "請只回傳單一 JSON 物件，格式為："
+                '{"segments": [{"id": 1, "start": 0.0, "end": 2.5, "text": "..."}]}。'
+                "start 與 end 單位為秒（浮點數），不要加入額外說明文字。"
+            )
+            gen_resp = requests.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent",
+                params={"key": api_key},
+                json={
+                    "contents": [
+                        {
+                            "parts": [
+                                {"file_data": {"mime_type": "audio/mpeg", "file_uri": file_uri}},
+                                {"text": prompt},
+                            ]
+                        }
+                    ],
+                    "generationConfig": {"temperature": 0.0, "responseMimeType": "application/json"},
+                },
+                timeout=300,
+            )
+            gen_resp.raise_for_status()
+            payload = gen_resp.json()
+            text = payload["candidates"][0]["content"]["parts"][0]["text"]
+            parsed = _parse_gemini_json(text)
+            segments = _normalize_segments(parsed.get("segments", []))
+            return {
+                "provider": f"google:{model}",
+                "language": language,
+                "segments": segments,
+            }
+        finally:
+            if uploaded_name:
+                try:
+                    requests.delete(
+                        f"https://generativelanguage.googleapis.com/v1beta/{uploaded_name}",
+                        params={"key": api_key},
+                        timeout=15,
+                    )
+                except Exception:
+                    pass
 
 
 def save_transcript(transcript: dict, out_path: Path) -> Path:
