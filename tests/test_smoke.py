@@ -3,13 +3,14 @@
 from __future__ import annotations
 
 import json
+import os
 import subprocess
 import tempfile
 import unittest
 from pathlib import Path
 
 from videocut.captions import build_timeline_captions
-from videocut.config import build_paths
+from videocut.config import build_paths, load_dotenv
 from videocut.edit_decision import _extract_json_object, _rule_based_edl
 from videocut.pipeline import approve_preview, render_stage, run_preview_pipeline
 from videocut.probe import sha256_prefix
@@ -128,6 +129,27 @@ class VideocutSmokeTests(unittest.TestCase):
         self.assertTrue(is_youtube_url("https://youtu.be/qnLqVbmYtTY"))
         self.assertFalse(is_youtube_url(r"D:\videos\sample.mp4"))
         self.assertFalse(is_youtube_url("https://example.com/watch?v=123"))
+
+    def test_load_dotenv_respects_existing_env(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            env_file = Path(tmp) / ".env"
+            env_file.write_text(
+                '# comment\nTEST_VC_NEW="hello"\nTEST_VC_EXIST=from_file\nexport TEST_VC_EXP=ok\n',
+                encoding="utf-8",
+            )
+            os.environ["TEST_VC_EXIST"] = "from_env"
+            os.environ.pop("TEST_VC_NEW", None)
+            os.environ.pop("TEST_VC_EXP", None)
+            try:
+                loaded = load_dotenv(env_file)
+                self.assertEqual(loaded, 2)
+                self.assertEqual(os.environ.get("TEST_VC_NEW"), "hello")
+                self.assertEqual(os.environ.get("TEST_VC_EXP"), "ok")
+                self.assertEqual(os.environ.get("TEST_VC_EXIST"), "from_env")
+            finally:
+                os.environ.pop("TEST_VC_NEW", None)
+                os.environ.pop("TEST_VC_EXP", None)
+                os.environ.pop("TEST_VC_EXIST", None)
 
     def test_google_transcribe_consent_and_json_parser(self) -> None:
         with self.assertRaises(PermissionError):

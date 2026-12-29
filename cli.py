@@ -7,7 +7,7 @@ import json
 import sys
 from pathlib import Path
 
-from videocut.config import DEFAULT_FONT_NAME, DEFAULT_MAX_CHARS_PER_LINE
+from videocut.config import DEFAULT_FONT_NAME, DEFAULT_MAX_CHARS_PER_LINE, load_dotenv
 from videocut.pipeline import (
     approve_preview,
     init_project,
@@ -92,6 +92,7 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    load_dotenv()
     parser = build_parser()
     args = parser.parse_args(argv)
 

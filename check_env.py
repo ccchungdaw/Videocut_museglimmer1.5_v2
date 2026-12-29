@@ -11,6 +11,8 @@ from pathlib import Path
 
 import requests
 
+from videocut.config import load_dotenv
+
 
 def _check_cmd(name: str) -> dict:
     path = shutil.which(name)
@@ -95,6 +97,7 @@ def run_check() -> dict:
 
 
 def main() -> int:
+    load_dotenv()
     report = run_check()
     print(json.dumps(report, ensure_ascii=False, indent=2))
     required_ok = (

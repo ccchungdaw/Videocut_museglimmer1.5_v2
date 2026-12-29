@@ -112,3 +112,37 @@ def get_ollama_config(base_url: str | None = None, model: str | None = None) -> 
     url = (base_url or os.environ.get("OLLAMA_BASE_URL") or DEFAULT_OLLAMA_BASE_URL).rstrip("/")
     tag = model or os.environ.get("OLLAMA_MODEL") or DEFAULT_OLLAMA_MODEL
     return url, tag
+
+
+def load_dotenv(env_path: str | Path | None = None) -> int:
+    """Load KEY=VALUE pairs from a local .env file without overriding existing env vars.
+
+    Returns the number of newly loaded variables. Never prints values.
+    """
+    candidates = (
+        [Path(env_path)]
+        if env_path is not None
+        else [Path.cwd() / ".env", Path(__file__).resolve().parent.parent / ".env"]
+    )
+    target = next((p for p in candidates if p.is_file()), None)
+    if target is None:
+        return 0
+
+    loaded = 0
+    for raw_line in target.read_text(encoding="utf-8-sig").splitlines():
+        line = raw_line.strip()
+        if not line or line.startswith("#") or "=" not in line:
+            continue
+        if line.startswith("export "):
+            line = line[len("export ") :].strip()
+        key, value = line.split("=", 1)
+        key = key.strip()
+        if not key:
+            continue
+        value = value.strip()
+        if len(value) >= 2 and value[0] == value[-1] and value[0] in ('"', "'"):
+            value = value[1:-1]
+        if key not in os.environ:
+            os.environ[key] = value
+            loaded += 1
+    return loaded
