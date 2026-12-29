@@ -41,6 +41,14 @@ Videocut_museglimmer1.5_v2/
 
 ## 快速開始
 
+### 0. 啟動 Studio Web UI（推薦）
+
+零額外依賴、免打包，自動載入 `.env` 並開啟瀏覽器：
+
+```powershell
+python ui_server.py
+```
+
 ### 1. 檢查環境
 
 ```powershell

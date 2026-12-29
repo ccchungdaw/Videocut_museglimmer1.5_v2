@@ -6,8 +6,13 @@ import json
 import os
 import subprocess
 import tempfile
+import threading
 import unittest
 from pathlib import Path
+
+import requests
+
+from ui_server import _register_edit_dir, create_server
 
 from videocut.captions import build_timeline_captions
 from videocut.config import build_paths, load_dotenv
@@ -197,6 +202,47 @@ class VideocutSmokeTests(unittest.TestCase):
             self.assertEqual(final["reports"]["landscape"]["actual_resolution"], [1920, 1080])
             self.assertTrue((edit_dir / "final_portrait.mp4").exists())
             self.assertTrue((edit_dir / "final_landscape.mp4").exists())
+
+    def test_ui_server_index_env_and_range_media(self) -> None:
+        server = create_server(host="127.0.0.1", port=0)
+        port = server.server_address[1]
+        thread = threading.Thread(target=server.serve_forever, daemon=True)
+        thread.start()
+        try:
+            base = f"http://127.0.0.1:{port}"
+            r_index = requests.get(f"{base}/", timeout=5)
+            self.assertEqual(r_index.status_code, 200)
+            self.assertIn("Videocut Studio", r_index.text)
+
+            r_env = requests.get(f"{base}/api/env", timeout=10)
+            self.assertEqual(r_env.status_code, 200)
+            env_json = r_env.json()
+            self.assertIn("ollama", env_json)
+            self.assertIn("google_api_key_configured", env_json)
+
+            with tempfile.TemporaryDirectory() as tmp:
+                edit_dir = Path(tmp) / "edit"
+                edit_dir.mkdir()
+                media = edit_dir / "sample.bin"
+                media.write_bytes(b"0123456789abcdef")
+
+                # Unregistered path must be denied
+                r_deny = requests.get(f"{base}/api/media", params={"path": str(media)}, timeout=5)
+                self.assertEqual(r_deny.status_code, 403)
+
+                # Registered edit_dir allows HTTP Range streaming
+                _register_edit_dir(edit_dir)
+                r_range = requests.get(
+                    f"{base}/api/media",
+                    params={"path": str(media)},
+                    headers={"Range": "bytes=2-5"},
+                    timeout=5,
+                )
+                self.assertEqual(r_range.status_code, 206)
+                self.assertEqual(r_range.content, b"2345")
+        finally:
+            server.shutdown()
+            server.server_close()
 
 
 if __name__ == "__main__":

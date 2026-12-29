@@ -1,0 +1,961 @@
+<!doctype html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Videocut Studio · Muse Glimmer 1.5</title>
+  <style>
+    :root {
+      --bg: #0A0E14;
+      --panel: #121826;
+      --panel-elevated: #1A2233;
+      --border: #26314A;
+      --text: #E8EEF7;
+      --text-muted: #8A97AD;
+      --accent: #FF6A3D;
+      --accent-2: #2DD4BF;
+      --success: #34D399;
+      --danger: #F87171;
+      --radius: 12px;
+      --radius-sm: 8px;
+      --shadow: 0 10px 30px rgba(0, 0, 0, 0.35);
+      --transition: 150ms ease-out;
+    }
+
+    * { box-sizing: border-box; }
+    html, body {
+      margin: 0;
+      padding: 0;
+      height: 100%;
+      background: radial-gradient(circle at 12% 0%, #162036 0%, var(--bg) 42%);
+      color: var(--text);
+      font-family: "Noto Sans TC", "Microsoft JhengHei", "Segoe UI", system-ui, -apple-system, sans-serif;
+      font-size: 13.5px;
+      line-height: 1.5;
+      overflow: hidden;
+    }
+
+    .app {
+      display: grid;
+      grid-template-rows: 56px 1fr 34px;
+      height: 100vh;
+    }
+
+    /* Top Toolbar */
+    .topbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 18px;
+      background: rgba(18, 24, 38, 0.92);
+      border-bottom: 1px solid var(--border);
+      backdrop-filter: blur(10px);
+    }
+    .brand {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .brand-mark {
+      width: 30px;
+      height: 30px;
+      border-radius: 8px;
+      background: linear-gradient(135deg, var(--accent) 0%, #FF9F43 100%);
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      color: #0A0E14;
+      font-size: 14px;
+      box-shadow: 0 0 18px rgba(255, 106, 61, 0.35);
+    }
+    .brand-title {
+      font-weight: 700;
+      font-size: 15px;
+      letter-spacing: 0.01em;
+    }
+    .brand-sub {
+      color: var(--text-muted);
+      font-size: 12px;
+    }
+    .env-pills {
+      display: flex;
+      align-items: center;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    .pill {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+      padding: 4px 10px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      background: var(--panel-elevated);
+      font-size: 11.5px;
+      color: var(--text-muted);
+    }
+    .dot {
+      width: 7px;
+      height: 7px;
+      border-radius: 50%;
+      background: var(--text-muted);
+    }
+    .dot.ok { background: var(--success); box-shadow: 0 0 8px rgba(52, 211, 153, 0.7); }
+    .dot.warn { background: var(--accent); }
+    .dot.err { background: var(--danger); }
+
+    /* Three-column NLE Workbench */
+    .workspace {
+      display: grid;
+      grid-template-columns: 300px minmax(0, 1fr) 370px;
+      gap: 12px;
+      padding: 12px;
+      min-height: 0;
+    }
+
+    .panel {
+      background: var(--panel);
+      border: 1px solid var(--border);
+      border-radius: var(--radius);
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+      box-shadow: var(--shadow);
+      overflow: hidden;
+    }
+    .panel-header {
+      padding: 12px 14px;
+      border-bottom: 1px solid var(--border);
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(26, 34, 51, 0.55);
+      flex-shrink: 0;
+    }
+    .panel-title {
+      font-weight: 700;
+      font-size: 13px;
+      letter-spacing: 0.03em;
+      text-transform: uppercase;
+      color: var(--text);
+    }
+    .panel-body {
+      padding: 14px;
+      overflow-y: auto;
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+    }
+
+    /* Form Controls */
+    .group {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+    }
+    label.field-label {
+      font-size: 11.5px;
+      font-weight: 600;
+      color: var(--text-muted);
+      letter-spacing: 0.02em;
+    }
+    input[type="text"], input[type="number"], select {
+      width: 100%;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12.5px;
+      outline: none;
+      transition: border-color var(--transition), box-shadow var(--transition);
+    }
+    input:focus, select:focus {
+      border-color: var(--accent-2);
+      box-shadow: 0 0 0 2px rgba(45, 212, 191, 0.18);
+    }
+
+    .segmented {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 6px;
+    }
+    .seg-btn {
+      padding: 7px 6px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--panel-elevated);
+      color: var(--text-muted);
+      font-size: 11.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: all var(--transition);
+    }
+    .seg-btn:hover { color: var(--text); border-color: #3B4B6E; }
+    .seg-btn.active {
+      background: rgba(255, 106, 61, 0.16);
+      border-color: var(--accent);
+      color: #FFD7CA;
+    }
+
+    .checkbox-row {
+      display: flex;
+      align-items: flex-start;
+      gap: 8px;
+      font-size: 12px;
+      color: var(--text-muted);
+      cursor: pointer;
+      padding: 8px 10px;
+      border-radius: var(--radius-sm);
+      border: 1px solid transparent;
+      background: rgba(26, 34, 51, 0.45);
+    }
+    .checkbox-row input { margin-top: 2px; accent-color: var(--accent); }
+    .checkbox-row.consent { border-color: rgba(255, 106, 61, 0.35); }
+
+    .btn-row { display: flex; gap: 8px; }
+    .btn {
+      flex: 1;
+      padding: 9px 12px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      background: var(--panel-elevated);
+      color: var(--text);
+      font-family: inherit;
+      font-size: 12.5px;
+      font-weight: 600;
+      cursor: pointer;
+      transition: transform var(--transition), background var(--transition), border-color var(--transition), opacity var(--transition);
+    }
+    .btn:hover:not(:disabled) { transform: translateY(-1px); border-color: #465880; }
+    .btn:disabled { opacity: 0.45; cursor: not-allowed; }
+    .btn-primary {
+      background: linear-gradient(135deg, var(--accent) 0%, #FF8447 100%);
+      border-color: transparent;
+      color: #0A0E14;
+      font-weight: 700;
+    }
+    .btn-accent2 {
+      background: rgba(45, 212, 191, 0.14);
+      border-color: rgba(45, 212, 191, 0.5);
+      color: var(--accent-2);
+    }
+    .btn-success {
+      background: rgba(52, 211, 153, 0.15);
+      border-color: rgba(52, 211, 153, 0.55);
+      color: var(--success);
+    }
+
+    /* Center Stage */
+    .stage-wrap {
+      flex: 1;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      background:
+        linear-gradient(rgba(255,255,255,0.02) 1px, transparent 1px),
+        linear-gradient(90deg, rgba(255,255,255,0.02) 1px, transparent 1px),
+        #070A0F;
+      background-size: 28px 28px;
+      border-radius: var(--radius-sm);
+      border: 1px solid var(--border);
+      min-height: 220px;
+      padding: 12px;
+      position: relative;
+      overflow: hidden;
+    }
+    video#player {
+      max-width: 100%;
+      max-height: 100%;
+      border-radius: 6px;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.55);
+      background: #000;
+    }
+    .empty-stage {
+      text-align: center;
+      color: var(--text-muted);
+      max-width: 340px;
+    }
+    .empty-stage strong { display: block; color: var(--text); margin-bottom: 6px; font-size: 14px; }
+
+    .video-tabs {
+      display: flex;
+      gap: 6px;
+      flex-wrap: wrap;
+    }
+    .tab-chip {
+      padding: 4px 10px;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text-muted);
+      font-size: 11.5px;
+      cursor: pointer;
+      transition: all var(--transition);
+    }
+    .tab-chip.active {
+      border-color: var(--accent-2);
+      color: var(--accent-2);
+      background: rgba(45, 212, 191, 0.12);
+    }
+
+    /* Visual Timeline */
+    .timeline-box {
+      background: #080C12;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px;
+      flex-shrink: 0;
+    }
+    .timeline-meta {
+      display: flex;
+      justify-content: space-between;
+      font-size: 11px;
+      color: var(--text-muted);
+      margin-bottom: 6px;
+      font-family: "JetBrains Mono", Consolas, monospace;
+    }
+    .timeline-track {
+      position: relative;
+      height: 36px;
+      background: #101622;
+      border-radius: 6px;
+      overflow: hidden;
+      display: flex;
+      gap: 2px;
+      padding: 3px;
+    }
+    .tl-seg {
+      height: 100%;
+      border-radius: 4px;
+      background: linear-gradient(180deg, rgba(45,212,191,0.45), rgba(45,212,191,0.22));
+      border: 1px solid rgba(45,212,191,0.5);
+      min-width: 8px;
+      position: relative;
+      transition: transform var(--transition), filter var(--transition);
+      cursor: pointer;
+    }
+    .tl-seg.zoom {
+      background: linear-gradient(180deg, rgba(255,106,61,0.6), rgba(255,106,61,0.25));
+      border-color: var(--accent);
+    }
+    .tl-seg.removed {
+      background: rgba(248, 113, 113, 0.12);
+      border-color: rgba(248, 113, 113, 0.35);
+      opacity: 0.45;
+    }
+    .tl-seg:hover { filter: brightness(1.2); }
+    .playhead {
+      position: absolute;
+      top: 0;
+      bottom: 0;
+      width: 2px;
+      background: var(--accent);
+      box-shadow: 0 0 8px var(--accent);
+      pointer-events: none;
+      left: 0%;
+      transition: left 100ms linear;
+    }
+
+    /* Right Panel: EDL Cards & QA */
+    .seg-card {
+      background: var(--panel-elevated);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 11px;
+      transition: transform var(--transition), border-color var(--transition), opacity var(--transition);
+      animation: fadeSlide 160ms ease-out;
+    }
+    .seg-card:hover { transform: translateY(-1px); border-color: #3D4E73; }
+    .seg-card.removed { opacity: 0.48; border-style: dashed; }
+    @keyframes fadeSlide {
+      from { opacity: 0; transform: translateY(4px); }
+      to { opacity: 1; transform: translateY(0); }
+    }
+    .seg-top {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      gap: 6px;
+      margin-bottom: 5px;
+    }
+    .seg-time {
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 11px;
+      color: var(--accent-2);
+    }
+    .seg-badge {
+      font-size: 10.5px;
+      padding: 2px 7px;
+      border-radius: 999px;
+      border: 1px solid var(--border);
+      color: var(--text-muted);
+      background: var(--bg);
+    }
+    .seg-badge.zoom { border-color: var(--accent); color: #FFB9A3; background: rgba(255,106,61,0.14); }
+    .seg-text { font-size: 12.5px; color: var(--text); margin-bottom: 8px; }
+    .seg-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 11.5px; color: var(--text-muted); }
+    .mini-toggle {
+      display: inline-flex;
+      align-items: center;
+      gap: 4px;
+      cursor: pointer;
+    }
+    .mini-toggle input { accent-color: var(--accent-2); }
+
+    .qa-card {
+      background: var(--bg);
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 10px 11px;
+      font-size: 12px;
+    }
+    .qa-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 6px; font-weight: 700; }
+    .qa-pass { color: var(--success); }
+    .qa-fail { color: var(--danger); }
+    .qa-list { display: grid; grid-template-columns: 1fr 1fr; gap: 4px 8px; color: var(--text-muted); font-size: 11.5px; }
+
+    .log-box {
+      background: #070A0F;
+      border: 1px solid var(--border);
+      border-radius: var(--radius-sm);
+      padding: 8px 10px;
+      font-family: "JetBrains Mono", Consolas, monospace;
+      font-size: 11px;
+      color: var(--text-muted);
+      max-height: 110px;
+      overflow-y: auto;
+      white-space: pre-wrap;
+    }
+
+    /* Bottom Status Bar */
+    .statusbar {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      padding: 0 16px;
+      background: rgba(12, 16, 26, 0.96);
+      border-top: 1px solid var(--border);
+      font-size: 11.5px;
+      color: var(--text-muted);
+      font-family: "JetBrains Mono", Consolas, monospace;
+    }
+
+    @media (max-width: 1120px) {
+      html, body { overflow: auto; }
+      .app { height: auto; min-height: 100vh; }
+      .workspace { grid-template-columns: 1fr; }
+    }
+  </style>
+</head>
+<body>
+  <div class="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">V</div>
+        <div>
+          <div class="brand-title">Videocut Studio</div>
+          <div class="brand-sub">本機零依賴剪輯工作台，預覽、切分與 QA 一站完成。</div>
+        </div>
+      </div>
+      <div class="env-pills" id="envPills">
+        <span class="pill"><span class="dot"></span>檢查環境中…</span>
+      </div>
+    </header>
+
+    <main class="workspace">
+      <!-- Left Column: Input & Control -->
+      <section class="panel">
+        <div class="panel-header">
+          <span class="panel-title">輸入與控制</span>
+          <button class="tab-chip" id="btnLoadExisting" title="載入既有 edit/">載入專案</button>
+        </div>
+        <div class="panel-body">
+          <div class="group">
+            <label class="field-label" for="inputVideo">來源檔案路徑 / YouTube URL</label>
+            <input id="inputVideo" type="text" placeholder="D:\videos\sample.mp4 或 https://youtu.be/..." />
+          </div>
+
+          <div class="group">
+            <label class="field-label" for="inputTranscript">選用：既有逐字稿（JSON / SRT）</label>
+            <input id="inputTranscript" type="text" placeholder="留空則使用所選轉寫引擎" />
+          </div>
+
+          <div class="group">
+            <label class="field-label">轉寫引擎</label>
+            <select id="selectProvider">
+              <option value="google">Google Gemini API (gemini-2.5-flash)</option>
+              <option value="whisper">本地 Whisper (faster-whisper)</option>
+              <option value="elevenlabs">ElevenLabs Scribe v2</option>
+            </select>
+          </div>
+
+          <label class="checkbox-row consent" id="consentRow">
+            <input id="checkUpload" type="checkbox" />
+            <span>我同意將音訊暫時上傳至雲端 API 進行轉寫（保護原檔，完成後刪除雲端暫存）。</span>
+          </label>
+
+          <div class="group">
+            <label class="field-label">輸出比例</label>
+            <div class="segmented" id="aspectGroup">
+              <button type="button" class="seg-btn active" data-aspect="portrait">直式 9:16</button>
+              <button type="button" class="seg-btn" data-aspect="landscape">橫式 16:9</button>
+              <button type="button" class="seg-btn" data-aspect="both">雙比例</button>
+            </div>
+          </div>
+
+          <div class="group">
+            <label class="field-label" for="inputMaxChars">單行字幕最大字數</label>
+            <input id="inputMaxChars" type="number" min="4" max="20" value="8" />
+          </div>
+
+          <label class="checkbox-row">
+            <input id="checkOllama" type="checkbox" checked />
+            <span>啟用 Muse Glimmer 1.5（Ollama）自動抓鉤子、刪語助詞與標記 Zoom</span>
+          </label>
+
+          <button class="btn btn-primary" id="btnRunPreview">開始剪輯並產生 720p 預覽</button>
+
+          <div class="group">
+            <label class="field-label">執行日誌</label>
+            <div class="log-box" id="logBox">等待指令…</div>
+          </div>
+        </div>
+      </section>
+
+      <!-- Center Column: Preview Player & Timeline -->
+      <section class="panel">
+        <div class="panel-header">
+          <span class="panel-title">預覽播放器</span>
+          <div class="video-tabs" id="videoTabs"></div>
+        </div>
+        <div class="panel-body">
+          <div class="stage-wrap" id="stageWrap">
+            <div class="empty-stage" id="emptyStage">
+              <strong>尚未載入預覽影片</strong>
+              在左側輸入本機影片路徑或 YouTube URL，點擊「開始剪輯並產生 720p 預覽」，成片會直接在此播放。
+            </div>
+            <video id="player" controls style="display:none;"></video>
+          </div>
+
+          <div class="timeline-box">
+            <div class="timeline-meta">
+              <span id="tlLabel">TIMELINE · 0 段落</span>
+              <span id="tlTime">00:00.0 / 00:00.0</span>
+            </div>
+            <div class="timeline-track" id="timelineTrack">
+              <div class="playhead" id="playhead"></div>
+            </div>
+          </div>
+
+          <div class="btn-row">
+            <button class="btn btn-accent2" id="btnRerenderPreview" disabled>套用 EDL 重跑預覽</button>
+            <button class="btn btn-success" id="btnApprove" disabled>核准預覽</button>
+            <button class="btn btn-primary" id="btnRenderFinal" disabled>輸出 1080p 正式檔</button>
+          </div>
+        </div>
+      </section>
+
+      <!-- Right Column: EDL Segment Cards & QA -->
+      <section class="panel">
+        <div class="panel-header">
+          <span class="panel-title">EDL 段落與 QA</span>
+          <button class="tab-chip" id="btnSaveEdl" disabled>儲存 EDL</button>
+        </div>
+        <div class="panel-body">
+          <div class="group" id="qaContainer">
+            <div class="qa-card">
+              <div class="qa-head"><span>品質檢查（QA）</span><span style="color:var(--text-muted)">待執行</span></div>
+              <div style="color:var(--text-muted);font-size:11.5px;">產出預覽或正式檔後會自動顯示解析度、音訊軌與完整解碼檢查。</div>
+            </div>
+          </div>
+
+          <div class="group" id="edlContainer">
+            <div style="color:var(--text-muted);font-size:12px;">尚未有 EDL 段落資料。</div>
+          </div>
+        </div>
+      </section>
+    </main>
+
+    <footer class="statusbar">
+      <span id="statusText">READY · Videocut Studio</span>
+      <span id="statusMeta">原檔唯讀保護 · 輸出於 edit/</span>
+    </footer>
+  </div>
+
+  <script>
+    const state = {
+      aspect: 'portrait',
+      project: null,
+      edlDraft: null,
+      removedMap: {},
+      activeVideoPath: null,
+      pollTimer: null,
+    };
+
+    const $ = (id) => document.getElementById(id);
+
+    function log(msg) {
+      const box = $('logBox');
+      const now = new Date().toLocaleTimeString('zh-TW', { hour12: false });
+      box.textContent = `[${now}] ${msg}\n` + box.textContent;
+    }
+
+    function setStatus(text) {
+      $('statusText').textContent = text;
+    }
+
+    function fmtTime(sec) {
+      const s = Math.max(0, Number(sec || 0));
+      const mm = String(Math.floor(s / 60)).padStart(2, '0');
+      const ss = (s % 60).toFixed(1).padStart(4, '0');
+      return `${mm}:${ss}`;
+    }
+
+    async function api(url, method = 'GET', body = null) {
+      const opts = { method, headers: {} };
+      if (body !== null) {
+        opts.headers['Content-Type'] = 'application/json';
+        opts.body = JSON.stringify(body);
+      }
+      const resp = await fetch(url, opts);
+      const data = await resp.json();
+      if (!resp.ok) throw new Error(data.error || `HTTP ${resp.status}`);
+      return data;
+    }
+
+    async function refreshEnv() {
+      try {
+        const env = await api('/api/env');
+        const pills = [];
+        const hasCmd = (n) => env.commands.some((c) => c.name === n && c.available);
+        const hasPkg = (n) => env.packages.some((p) => p.name === n && p.available);
+        pills.push(`<span class="pill"><span class="dot ${hasCmd('ffmpeg') ? 'ok' : 'err'}"></span>FFmpeg</span>`);
+        pills.push(`<span class="pill"><span class="dot ${env.ollama.reachable ? 'ok' : 'warn'}"></span>Ollama ${env.ollama.reachable ? '連線中' : '離線'}</span>`);
+        pills.push(`<span class="pill"><span class="dot ${env.google_api_key_configured ? 'ok' : 'warn'}"></span>Google API ${env.google_api_key_configured ? '已設定' : '未設定'}</span>`);
+        pills.push(`<span class="pill"><span class="dot ${(hasCmd('yt-dlp') || hasPkg('yt_dlp')) ? 'ok' : 'warn'}"></span>yt-dlp</span>`);
+        $('envPills').innerHTML = pills.join('');
+      } catch (e) {
+        $('envPills').innerHTML = `<span class="pill"><span class="dot err"></span>環境檢查失敗</span>`;
+      }
+    }
+
+    function updateConsentVisibility() {
+      const provider = $('selectProvider').value;
+      const isCloud = provider === 'google' || provider === 'elevenlabs';
+      $('consentRow').style.display = isCloud ? 'flex' : 'none';
+    }
+
+    function renderVideoTabs(videos) {
+      const wrap = $('videoTabs');
+      wrap.innerHTML = '';
+      if (!videos || !videos.length) {
+        $('player').style.display = 'none';
+        $('emptyStage').style.display = 'block';
+        return;
+      }
+      if (!state.activeVideoPath || !videos.some((v) => v.path === state.activeVideoPath)) {
+        state.activeVideoPath = videos[0].path;
+      }
+      videos.forEach((v) => {
+        const btn = document.createElement('button');
+        btn.className = 'tab-chip' + (v.path === state.activeVideoPath ? ' active' : '');
+        btn.textContent = v.name;
+        btn.onclick = () => {
+          state.activeVideoPath = v.path;
+          loadPlayer(v.path);
+          renderVideoTabs(videos);
+        };
+        wrap.appendChild(btn);
+      });
+      loadPlayer(state.activeVideoPath);
+    }
+
+    function loadPlayer(filePath) {
+      const player = $('player');
+      const src = `/api/media?path=${encodeURIComponent(filePath)}`;
+      if (player.dataset.current !== src) {
+        player.src = src;
+        player.dataset.current = src;
+      }
+      player.style.display = 'block';
+      $('emptyStage').style.display = 'none';
+    }
+
+    function renderTimeline() {
+      const track = $('timelineTrack');
+      track.querySelectorAll('.tl-seg').forEach((n) => n.remove());
+      const segs = (state.project && state.project.transcript && state.project.transcript.segments) || [];
+      if (!segs.length) {
+        $('tlLabel').textContent = 'TIMELINE · 0 段落';
+        return;
+      }
+      const total = Math.max(...segs.map((s) => s.end), 1);
+      const activeIds = new Set(((state.edlDraft && state.edlDraft.segments) || []).map((s) => s.id));
+      const zoomMap = {};
+      ((state.edlDraft && state.edlDraft.segments) || []).forEach((s) => { zoomMap[s.id] = !!s.zoom; });
+
+      segs.forEach((s) => {
+        const el = document.createElement('div');
+        const dur = Math.max(0.1, s.end - s.start);
+        el.style.flex = String(dur);
+        el.className = 'tl-seg' + (!activeIds.has(s.id) ? ' removed' : zoomMap[s.id] ? ' zoom' : '');
+        el.title = `#${s.id} ${s.start.toFixed(1)}s–${s.end.toFixed(1)}s: ${s.text}`;
+        track.appendChild(el);
+      });
+      $('tlLabel').textContent = `TIMELINE · 保留 ${activeIds.size} / ${segs.length} 段落 (總長 ${total.toFixed(1)}s)`;
+    }
+
+    function renderQa(qaReports) {
+      const wrap = $('qaContainer');
+      const keys = Object.keys(qaReports || {});
+      if (!keys.length) return;
+      wrap.innerHTML = keys.map((k) => {
+        const r = qaReports[k];
+        const checksHtml = Object.entries(r.checks || {}).map(([ck, ok]) =>
+          `<div>${ok ? '✅' : '❌'} ${ck}</div>`
+        ).join('');
+        return `
+          <div class="qa-card">
+            <div class="qa-head">
+              <span>QA · ${k} (${r.actual_resolution.join('x')})</span>
+              <span class="${r.passed ? 'qa-pass' : 'qa-fail'}">${r.passed ? 'PASS' : 'FAIL'}</span>
+            </div>
+            <div class="qa-list">${checksHtml}</div>
+          </div>`;
+      }).join('');
+    }
+
+    function renderEdlCards() {
+      const wrap = $('edlContainer');
+      const segs = (state.project && state.project.transcript && state.project.transcript.segments) || [];
+      if (!segs.length) {
+        wrap.innerHTML = '<div style="color:var(--text-muted);font-size:12px;">尚未有 EDL 段落資料。</div>';
+        return;
+      }
+      const edlMap = {};
+      ((state.edlDraft && state.edlDraft.segments) || []).forEach((s) => { edlMap[s.id] = s; });
+
+      wrap.innerHTML = '';
+      segs.forEach((orig) => {
+        const kept = !!edlMap[orig.id];
+        const zoom = kept ? !!edlMap[orig.id].zoom : false;
+        const role = kept ? (edlMap[orig.id].role || 'content') : 'removed';
+
+        const card = document.createElement('div');
+        card.className = 'seg-card' + (kept ? '' : ' removed');
+        card.innerHTML = `
+          <div class="seg-top">
+            <span class="seg-time">#${orig.id} · ${orig.start.toFixed(2)}s–${orig.end.toFixed(2)}s</span>
+            <span class="seg-badge ${zoom ? 'zoom' : ''}">${zoom ? 'ZOOM · ' : ''}${role}</span>
+          </div>
+          <div class="seg-text">${orig.text}</div>
+          <div class="seg-actions">
+            <label class="mini-toggle"><input type="checkbox" class="t-keep" ${kept ? 'checked' : ''} /> 保留段落</label>
+            <label class="mini-toggle"><input type="checkbox" class="t-zoom" ${zoom ? 'checked' : ''} ${kept ? '' : 'disabled'} /> 強調 Zoom</label>
+          </div>
+        `;
+        card.querySelector('.t-keep').onchange = (e) => {
+          toggleSegmentKeep(orig, e.target.checked);
+        };
+        card.querySelector('.t-zoom').onchange = (e) => {
+          toggleSegmentZoom(orig.id, e.target.checked);
+        };
+        wrap.appendChild(card);
+      });
+    }
+
+    function toggleSegmentKeep(orig, keep) {
+      if (!state.edlDraft) return;
+      const list = state.edlDraft.segments || [];
+      if (keep && !list.some((s) => s.id === orig.id)) {
+        list.push({ id: orig.id, start: orig.start, end: orig.end, text: orig.text, role: 'content', zoom: false, reason: 'manual keep' });
+        list.sort((a, b) => a.start - b.start);
+      } else if (!keep) {
+        state.edlDraft.segments = list.filter((s) => s.id !== orig.id);
+      }
+      state.edlDraft.removed_ids = state.project.transcript.segments
+        .filter((s) => !state.edlDraft.segments.some((k) => k.id === s.id))
+        .map((s) => s.id);
+      renderEdlCards();
+      renderTimeline();
+    }
+
+    function toggleSegmentZoom(segId, zoom) {
+      if (!state.edlDraft) return;
+      const target = state.edlDraft.segments.find((s) => s.id === segId);
+      if (target) target.zoom = zoom;
+      renderEdlCards();
+      renderTimeline();
+    }
+
+    function applyProjectState(proj) {
+      state.project = proj;
+      state.edlDraft = proj.edl ? JSON.parse(JSON.stringify(proj.edl)) : null;
+      if (proj.source_video) $('inputVideo').value = proj.source_video;
+      $('statusMeta').textContent = `EDIT: ${proj.edit_dir}`;
+      renderVideoTabs(proj.videos || []);
+      renderQa(proj.qa_reports || {});
+      renderEdlCards();
+      renderTimeline();
+
+      const hasEdl = !!state.edlDraft;
+      const hasPreview = (proj.videos || []).some((v) => v.name.startsWith('preview'));
+      const approved = !!proj.approval;
+      $('btnSaveEdl').disabled = !hasEdl;
+      $('btnRerenderPreview').disabled = !hasEdl;
+      $('btnApprove').disabled = !hasPreview;
+      $('btnRenderFinal').disabled = !approved;
+      if (approved) $('btnApprove').textContent = '已核准預覽 ✓';
+      else $('btnApprove').textContent = '核准預覽';
+    }
+
+    async function pollJob(jobId) {
+      if (state.pollTimer) clearInterval(state.pollTimer);
+      setStatus(`RUNNING · ${jobId}`);
+      state.pollTimer = setInterval(async () => {
+        try {
+          const job = await api(`/api/jobs/${jobId}`);
+          if (job.status === 'running') return;
+          clearInterval(state.pollTimer);
+          state.pollTimer = null;
+          $('btnRunPreview').disabled = false;
+          if (job.status === 'done') {
+            log(job.logs[job.logs.length - 1] || '任務完成。');
+            setStatus('DONE · 就緒');
+            if (job.result && job.result.state) applyProjectState(job.result.state);
+          } else {
+            log(`失敗：${job.error}`);
+            setStatus('ERROR · 請查看日誌');
+          }
+        } catch (err) {
+          clearInterval(state.pollTimer);
+          $('btnRunPreview').disabled = false;
+          log(`輪詢錯誤：${err.message}`);
+        }
+      }, 1200);
+    }
+
+    // Bind events
+    document.querySelectorAll('#aspectGroup .seg-btn').forEach((btn) => {
+      btn.onclick = () => {
+        document.querySelectorAll('#aspectGroup .seg-btn').forEach((b) => b.classList.remove('active'));
+        btn.classList.add('active');
+        state.aspect = btn.dataset.aspect;
+      };
+    });
+
+    $('selectProvider').onchange = updateConsentVisibility;
+    $('player').ontimeupdate = () => {
+      const p = $('player');
+      const dur = p.duration || 0;
+      const pct = dur ? Math.min(100, (p.currentTime / dur) * 100) : 0;
+      $('playhead').style.left = `${pct}%`;
+      $('tlTime').textContent = `${fmtTime(p.currentTime)} / ${fmtTime(dur)}`;
+    };
+
+    $('btnLoadExisting').onclick = async () => {
+      const video = $('inputVideo').value.trim();
+      if (!video) return log('請先輸入本機影片路徑。');
+      try {
+        const proj = await api('/api/project/load', 'POST', { video });
+        applyProjectState(proj);
+        log('已載入既有專案狀態。');
+      } catch (e) { log(`載入失敗：${e.message}`); }
+    };
+
+    $('btnRunPreview').onclick = async () => {
+      const video = $('inputVideo').value.trim();
+      if (!video) return log('請先輸入影片路徑或 YouTube URL。');
+      const provider = $('selectProvider').value;
+      const allowUpload = $('checkUpload').checked;
+      const transcript = $('inputTranscript').value.trim();
+      if (!transcript && (provider === 'google' || provider === 'elevenlabs') && !allowUpload) {
+        return log('使用雲端 API 轉寫前，請先勾選上傳同意。');
+      }
+      $('btnRunPreview').disabled = true;
+      try {
+        const res = await api('/api/run-preview', 'POST', {
+          video,
+          transcript,
+          provider,
+          allow_upload: allowUpload,
+          aspect: state.aspect,
+          max_chars: Number($('inputMaxChars').value || 8),
+          use_ollama: $('checkOllama').checked,
+        });
+        log(`已開始剪輯任務：${res.job_id}`);
+        pollJob(res.job_id);
+      } catch (e) {
+        $('btnRunPreview').disabled = false;
+        log(`啟動失敗：${e.message}`);
+      }
+    };
+
+    $('btnSaveEdl').onclick = async () => {
+      if (!state.project || !state.edlDraft) return;
+      try {
+        const res = await api('/api/edl/save', 'POST', {
+          video: state.project.source_video,
+          edit_dir: state.project.edit_dir,
+          edl: state.edlDraft,
+        });
+        applyProjectState(res.state);
+        log('EDL 已儲存並更新 corrected-transcript.md。');
+      } catch (e) { log(`儲存失敗：${e.message}`); }
+    };
+
+    $('btnRerenderPreview').onclick = async () => {
+      if (!state.project || !state.edlDraft) return;
+      try {
+        await api('/api/edl/save', 'POST', {
+          video: state.project.source_video,
+          edit_dir: state.project.edit_dir,
+          edl: state.edlDraft,
+        });
+        const res = await api('/api/render-preview', 'POST', {
+          video: state.project.source_video,
+          edit_dir: state.project.edit_dir,
+          aspect: state.aspect,
+          max_chars: Number($('inputMaxChars').value || 8),
+        });
+        log(`重跑預覽任務：${res.job_id}`);
+        pollJob(res.job_id);
+      } catch (e) { log(`重跑預覽失敗：${e.message}`); }
+    };
+
+    $('btnApprove').onclick = async () => {
+      if (!state.project) return;
+      try {
+        const res = await api('/api/approve', 'POST', {
+          video: state.project.source_video,
+          edit_dir: state.project.edit_dir,
+          note: 'Approved via Videocut Studio UI',
+        });
+        applyProjectState(res.state);
+        log('已核准預覽，可點擊「輸出 1080p 正式檔」。');
+      } catch (e) { log(`核准失敗：${e.message}`); }
+    };
+
+    $('btnRenderFinal').onclick = async () => {
+      if (!state.project) return;
+      try {
+        const res = await api('/api/render-final', 'POST', {
+          video: state.project.source_video,
+          edit_dir: state.project.edit_dir,
+          aspect: state.aspect,
+          max_chars: Number($('inputMaxChars').value || 8),
+        });
+        log(`輸出 1080p 正式檔任務：${res.job_id}`);
+        pollJob(res.job_id);
+      } catch (e) { log(`輸出失敗：${e.message}`); }
+    };
+
+    updateConsentVisibility();
+    refreshEnv();
+  </script>
+</body>
+</html>
