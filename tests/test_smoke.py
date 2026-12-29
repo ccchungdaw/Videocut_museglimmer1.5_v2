@@ -1,0 +1,126 @@
+"""End-to-end smoke tests using a synthetic FFmpeg test video."""
+
+from __future__ import annotations
+
+import json
+import subprocess
+import tempfile
+import unittest
+from pathlib import Path
+
+from videocut.captions import build_timeline_captions
+from videocut.config import build_paths
+from videocut.edit_decision import _extract_json_object, _rule_based_edl
+from videocut.pipeline import approve_preview, render_stage, run_preview_pipeline
+from videocut.probe import sha256_prefix
+
+
+def _generate_synthetic_video(out_path: Path, duration_sec: int = 6) -> Path:
+    cmd = [
+        "ffmpeg",
+        "-y",
+        "-f",
+        "lavfi",
+        "-i",
+        f"testsrc=duration={duration_sec}:size=1280x720:rate=30",
+        "-f",
+        "lavfi",
+        "-i",
+        f"sine=frequency=440:duration={duration_sec}",
+        "-c:v",
+        "libx264",
+        "-preset",
+        "veryfast",
+        "-pix_fmt",
+        "yuv420p",
+        "-c:a",
+        "aac",
+        "-shortest",
+        str(out_path),
+    ]
+    subprocess.run(cmd, check=True, capture_output=True, text=True, encoding="utf-8")
+    return out_path
+
+
+class VideocutSmokeTests(unittest.TestCase):
+    def test_caption_max_chars(self) -> None:
+        edl = {
+            "segments": [
+                {"id": 1, "start": 0.0, "end": 4.0, "text": "今天教你用AI自動剪短影音，超級省時間！", "zoom": True}
+            ]
+        }
+        caps = build_timeline_captions(edl, max_chars=8)
+        self.assertGreaterEqual(len(caps), 2)
+        for c in caps:
+            self.assertLessEqual(len(c["text"]), 8)
+
+    def test_extract_json_strips_reasoning(self) -> None:
+        raw = '<reasoning>thinking...</reasoning>\n```json\n{"summary":"ok","notes":[],"segments":[{"id":1,"role":"hook","zoom":true,"reason":"strong"}]}\n```'
+        parsed = _extract_json_object(raw)
+        self.assertEqual(parsed["summary"], "ok")
+        self.assertEqual(parsed["segments"][0]["id"], 1)
+
+    def test_rule_based_removes_filler_only(self) -> None:
+        segs = [
+            {"id": 1, "start": 0.0, "end": 0.8, "text": "嗯啊"},
+            {"id": 2, "start": 0.8, "end": 3.0, "text": "這是主要內容。"},
+        ]
+        edl = _rule_based_edl(segs, "test")
+        self.assertEqual(edl["removed_ids"], [1])
+        self.assertEqual([s["id"] for s in edl["segments"]], [2])
+
+    def test_full_pipeline_preview_approve_final(self) -> None:
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            src = _generate_synthetic_video(root / "sample.mp4", duration_sec=6)
+            before_hash = sha256_prefix(src)
+
+            tr_path = root / "sample.json"
+            tr_path.write_text(
+                json.dumps(
+                    {
+                        "provider": "test-fixture",
+                        "language": "zh",
+                        "segments": [
+                            {"id": 1, "start": 0.0, "end": 1.0, "text": "嗯"},
+                            {"id": 2, "start": 1.0, "end": 3.5, "text": "今天測試自動剪片流程，非常順暢。"},
+                            {"id": 3, "start": 3.5, "end": 5.8, "text": "第二步加上單行字幕與淡入淡出。"},
+                        ],
+                    },
+                    ensure_ascii=False,
+                ),
+                encoding="utf-8",
+            )
+
+            edit_dir = root / "edit"
+            summary = run_preview_pipeline(
+                source_video=src,
+                edit_dir=edit_dir,
+                aspect="portrait",
+                transcript_file=tr_path,
+                use_ollama=False,
+            )
+            self.assertTrue(summary["qa"]["passed"])
+            self.assertEqual(summary["qa"]["actual_resolution"], [720, 1280])
+            self.assertEqual(summary["edl_removed"], 1)
+
+            paths = build_paths(src, edit_dir)
+            # Final render must refuse before approval
+            with self.assertRaises(PermissionError):
+                render_stage(paths, stage="final", aspect="portrait")
+
+            approve_preview(paths, note="Smoke test approval")
+            final_qa = render_stage(paths, stage="final", aspect="portrait")
+            self.assertTrue(final_qa["passed"])
+            self.assertEqual(final_qa["actual_resolution"], [1080, 1920])
+            self.assertTrue(paths.final_mp4.exists())
+            self.assertTrue(paths.master_srt.exists())
+            self.assertTrue(paths.captions_ass.exists())
+            self.assertTrue((paths.qa_dir / "final_report.md").exists())
+
+            # Source video must remain untouched
+            self.assertEqual(sha256_prefix(src), before_hash)
+
+
+if __name__ == "__main__":
+    unittest.main()
