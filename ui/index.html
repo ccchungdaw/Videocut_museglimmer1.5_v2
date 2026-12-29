@@ -487,7 +487,8 @@
           <div class="group">
             <label class="field-label">轉寫引擎</label>
             <select id="selectProvider">
-              <option value="google">Google Gemini API (gemini-2.5-flash)</option>
+              <option value="google:gemini-transcribe-1">Google Gemini Transcribe 1 (gemini-transcribe-1)</option>
+              <option value="google:gemini-2.5-flash">Google Gemini 2.5 Flash (gemini-2.5-flash)</option>
               <option value="whisper">本地 Whisper (faster-whisper)</option>
               <option value="elevenlabs">ElevenLabs Scribe v2</option>
             </select>
@@ -645,7 +646,7 @@
 
     function updateConsentVisibility() {
       const provider = $('selectProvider').value;
-      const isCloud = provider === 'google' || provider === 'elevenlabs';
+      const isCloud = provider.startsWith('google') || provider === 'elevenlabs';
       $('consentRow').style.display = isCloud ? 'flex' : 'none';
     }
 
@@ -870,7 +871,13 @@
     $('btnRunPreview').onclick = async () => {
       const video = $('inputVideo').value.trim();
       if (!video) return log('請先輸入影片路徑或 YouTube URL。');
-      const provider = $('selectProvider').value;
+      const rawProvider = $('selectProvider').value;
+      let provider = rawProvider;
+      let googleModel = 'gemini-transcribe-1';
+      if (rawProvider.startsWith('google:')) {
+        provider = 'google';
+        googleModel = rawProvider.split(':', 2)[1];
+      }
       const allowUpload = $('checkUpload').checked;
       const transcript = $('inputTranscript').value.trim();
       if (!transcript && (provider === 'google' || provider === 'elevenlabs') && !allowUpload) {
@@ -882,6 +889,7 @@
           video,
           transcript,
           provider,
+          google_model: googleModel,
           allow_upload: allowUpload,
           aspect: state.aspect,
           max_chars: Number($('inputMaxChars').value || 8),

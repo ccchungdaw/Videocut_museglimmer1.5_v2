@@ -293,7 +293,7 @@ class StudioHandler(BaseHTTPRequestHandler):
                             provider=str(payload.get("provider", "whisper")),
                             transcript_file=tr_path,
                             whisper_model=str(payload.get("whisper_model", "small")),
-                            google_model=str(payload.get("google_model", "gemini-2.5-flash")),
+                            google_model=str(payload.get("google_model", "gemini-transcribe-1")),
                             language=str(payload.get("language", "zh")),
                             allow_upload=bool(payload.get("allow_upload", False)),
                             use_ollama=bool(payload.get("use_ollama", True)),

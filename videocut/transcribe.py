@@ -283,6 +283,54 @@ def transcribe_with_google(
                 state = poll.json().get("state", "ACTIVE")
                 attempts += 1
 
+            if model.startswith("gemini-transcribe-"):
+                inter_resp = requests.post(
+                    "https://generativelanguage.googleapis.com/v1beta/interactions",
+                    params={"key": api_key},
+                    json={
+                        "model": model,
+                        "input": [
+                            {
+                                "type": "audio",
+                                "uri": file_uri,
+                                "mime_type": "audio/mpeg",
+                            }
+                        ],
+                    },
+                    timeout=300,
+                )
+                inter_resp.raise_for_status()
+                payload = inter_resp.json()
+                # Extract text / outputs flexibly across Interactions API shapes
+                out_text = payload.get("output_text") or ""
+                if not out_text:
+                    outputs = payload.get("outputs") or payload.get("output") or []
+                    if isinstance(outputs, list):
+                        parts = [str(item.get("text", "")) for item in outputs if isinstance(item, dict)]
+                        out_text = "\n".join(p for p in parts if p).strip()
+                if not out_text and isinstance(payload.get("candidates"), list):
+                    out_text = payload["candidates"][0]["content"]["parts"][0]["text"]
+                raw_segs = payload.get("segments")
+                if isinstance(raw_segs, list) and raw_segs:
+                    segments = _normalize_segments(raw_segs)
+                else:
+                    try:
+                        parsed = _parse_gemini_json(out_text)
+                        segments = _normalize_segments(parsed.get("segments", []))
+                    except Exception:
+                        cleaned_text = out_text.strip()
+                        segments = (
+                            [{"id": 1, "start": 0.0, "end": 1.0, "text": cleaned_text}]
+                            if cleaned_text
+                            else []
+                        )
+                return {
+                    "provider": f"google:{model}",
+                    "language": language,
+                    "segments": segments,
+                    "raw_text": out_text.strip(),
+                }
+
             prompt = (
                 f"請將這段音訊逐句轉寫為時間碼逐字稿（語言偏好：{language}）。"
                 "請只回傳單一 JSON 物件，格式為："

@@ -159,6 +159,8 @@ class VideocutSmokeTests(unittest.TestCase):
     def test_google_transcribe_consent_and_json_parser(self) -> None:
         with self.assertRaises(PermissionError):
             transcribe_with_google(Path("dummy.mp4"), allow_upload=False)
+        with self.assertRaises(PermissionError):
+            transcribe_with_google(Path("dummy.mp4"), allow_upload=False, model="gemini-transcribe-1")
         parsed = _parse_gemini_json(
             '```json\n{"segments":[{"id":1,"start":0.0,"end":2.0,"text":"你好世界"}]}\n```'
         )

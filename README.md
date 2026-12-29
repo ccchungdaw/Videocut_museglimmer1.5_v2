@@ -10,7 +10,7 @@
 - **支援本機檔案與 YouTube URL**：可直接傳入本機影片路徑或 YouTube 網址（透過 `yt-dlp` 下載至 `edit/downloads/`）。
 - **可切換語音轉寫後端**：
   - `whisper`（`faster-whisper` 本地離線，需另行安裝）
-  - `google`（Google Gemini API REST 轉寫，預設 `gemini-2.5-flash`，必須明確加上 `--allow-upload` 且設定 `GEMINI_API_KEY` 或 `GOOGLE_API_KEY`）
+  - `google`（Google Gemini API REST 轉寫，支援 `gemini-transcribe-1` 與 `gemini-2.5-flash`，必須明確加上 `--allow-upload` 且設定 `GEMINI_API_KEY` 或 `GOOGLE_API_KEY`）
   - `elevenlabs`（Scribe v2 雲端 API，必須明確加上 `--allow-upload` 且設定 `ELEVENLABS_API_KEY`）
   - `--transcript <file.json|file.srt>`（匯入既有逐字稿）
 - **AI 剪輯決策（EDL）**：呼叫 Ollama 相容端點（預設 `http://127.0.0.1:21434/v1`、`muse-glimmer-1.5:codex-1m`）決定保留、刪除、順序與 `zoom` 強調段落；**絕不改寫原始台詞**。離線時自動降級為規則式過濾。
